@@ -1,5 +1,6 @@
 import express from 'express'
 import 'express-async-errors'
+import mongoose from 'mongoose'
 import { env, checkEnv } from '~/config/environment'
 import { errorHandlingMiddleware, hideServerErrorDetails } from '~/middlewares/errorHandlingMiddleware'
 import { connectDB } from '~/config/database'
@@ -70,10 +71,20 @@ const START_SERVER = () => {
     next()
   })
 
-  // Healthcheck endpoint for Docker & K8s probes
+  // Liveness: tiến trình còn sống là 200, không kiểm tra phụ thuộc (Docker HEALTHCHECK dùng route này)
   app.get('/health', (req, res) => {
     res.status(200).json({
       status: 'healthy',
+      service: 'fitlink-backend-api',
+      timestamp: new Date().toISOString()
+    })
+  })
+
+  // Readiness: chỉ 200 khi đã nối được MongoDB, ngược lại 503 để traffic không vào replica chưa sẵn sàng
+  app.get('/health/ready', (req, res) => {
+    const mongoReady = mongoose.connection.readyState === 1
+    res.status(mongoReady ? 200 : 503).json({
+      status: mongoReady ? 'ready' : 'not_ready',
       service: 'fitlink-backend-api',
       timestamp: new Date().toISOString()
     })
